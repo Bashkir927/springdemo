@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Employees</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin: 24px; }
+        h1 { margin-bottom: 16px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }
+        thead th { background: #08bb08; }
+        tbody tr:nth-child(odd) { background: #fafafa; }
+        code { background: #f3f4f6; padding: 2px 4px; border-radius: 4px; }
+    </style>
+    <link rel="icon" href="data:,">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+</head>
+<body>
+<h1>Список сотрудников</h1>
+
+<div style="margin-bottom: 16px;">
+    <a th:href="@{/employees(add=${true})}">
+        <button th:disabled="${addMode}">Добавить сотрудника</button>
+    </a>
+    <button onclick="showEditModal()" style="margin-left: 10px;">Изменить сотрудника</button>
+    <button onclick="showDeleteModal()" style="margin-left: 10px;">Удалить сотрудника (список)</button>
+    <button onclick="showDeleteTableModal()" style="margin-left: 10px;">Удалить сотрудника (таблица)</button>
+</div>
+
+<!-- Пустая форма, к которой будут привязаны inputs внутри строки через form="newEmployeeForm" -->
+<form th:if="${addMode}" id="newEmployeeForm" th:action="@{/employees/add}" method="post"></form>
+
+<table>
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>Имя</th>
+        <th>Фамилия</th>
+        <th>Email</th>
+        <th>Дата рождения</th>
+        <th>Возраст</th>
+        <th>Дата найма</th>
+        <th>Должность</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="emp : ${employees}">
+        <td th:text="${emp.id}">1</td>
+        <td th:text="${emp.firstName}">Имя</td>
+        <td th:text="${emp.lastName}">Фамилия</td>
+        <td th:text="${emp.email}">email@example.com</td>
+        <td th:text="${emp.dateOfBirth}">2000-01-01</td>
+        <td th:text="${emp.age}">24</td>
+        <td th:text="${emp.hireDate}">2024-01-01</td>
+        <td th:text="${emp.position}">DEV</td>
+    </tr>
+    
+    <tr th:if="${addMode}">
+        <td>-</td>
+        <td><input type="text" name="firstName" form="newEmployeeForm" required></td>
+        <td><input type="text" name="lastName" form="newEmployeeForm" required></td>
+        <td><input type="email" name="email" form="newEmployeeForm" required></td>
+        <td><input type="date" name="dateOfBirth" form="newEmployeeForm" required></td>
+        <td>-</td>
+        <td><input type="date" name="hireDate" form="newEmployeeForm" required></td>
+        <td><input type="text" name="position" form="newEmployeeForm" required></td>
+    </tr>
+    </tbody>
+    <caption th:if="${#lists.isEmpty(employees)}">Нет данных</caption>
+    <caption th:if="${!#lists.isEmpty(employees)}">Всего: <span th:text="${employees.size()}">0</span></caption>
+    
+</table>
+
+<div style="margin-top: 12px; display: flex; justify-content: flex-end; align-items: center; gap: 12px;">
+    <div th:if="${hasError}" style="color: #dc2626; font-weight: 600;">Ошибка заполнения!</div>
+    <div th:if="${addMode}">
+        <button type="submit" form="newEmployeeForm" id="saveBtn" disabled>Сохранить</button>
+    </div>
+</div>
+
+<script>
+    (function(){
+        var form = document.getElementById('newEmployeeForm');
+        if(!form) return;
+        var saveBtn = document.getElementById('saveBtn');
+        var required = document.querySelectorAll('input[form="newEmployeeForm"][required]');
+        function update(){
+            var allFilled = true;
+            required.forEach(function(i){ if(!i.value) allFilled = false; });
+            if(saveBtn) saveBtn.disabled = !allFilled;
+        }
+        required.forEach(function(i){ i.addEventListener('input', update); });
+        update();
+    })();
+    </script>
+
+<!-- Модальное окно для удаления (список) -->
+<div id="deleteModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
+    <div style="background-color: white; margin: 15% auto; padding: 20px; border-radius: 8px; width: 400px; max-width: 80%;">
+        <h3>Удаление сотрудника</h3>
+        <div id="deleteModalContent">
+            <p>Выберите сотрудника для удаления:</p>
+            <div id="employeeList" style="max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; margin: 10px 0;">
+                <!-- Список сотрудников будет загружен здесь -->
+            </div>
+        </div>
+        <div id="confirmDelete" style="display: none;">
+            <p id="confirmMessage"></p>
+        </div>
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeDeleteModal()" style="margin-right: 10px;">Отмена</button>
+            <button id="confirmDeleteBtn" onclick="confirmDelete()" style="display: none; background-color: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 4px;">Подтвердить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для редактирования -->
+<div id="editModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
+    <div style="background-color: white; margin: 15% auto; padding: 20px; border-radius: 8px; width: 400px; max-width: 80%;">
+        <h3>Изменение сотрудника</h3>
+        <div id="editModalContent">
+            <p>Выберите сотрудника для изменения:</p>
+            <div id="editEmployeeList" style="max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; margin: 10px 0;">
+                <!-- Список сотрудников будет загружен здесь -->
+            </div>
+        </div>
+        <div id="editForm" style="display: none;">
+            <form id="employeeEditForm">
+                <input type="hidden" id="editEmployeeId">
+                <div style="margin-bottom: 10px;">
+                    <label for="editFirstName">Имя:</label>
+                    <input type="text" id="editFirstName" required style="width: 100%; padding: 5px;">
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label for="editLastName">Фамилия:</label>
+                    <input type="text" id="editLastName" required style="width: 100%; padding: 5px;">
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label for="editEmail">Email:</label>
+                    <input type="email" id="editEmail" required style="width: 100%; padding: 5px;">
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label for="editDateOfBirth">Дата рождения:</label>
+                    <input type="date" id="editDateOfBirth" required style="width: 100%; padding: 5px;">
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label for="editHireDate">Дата найма:</label>
+                    <input type="date" id="editHireDate" required style="width: 100%; padding: 5px;">
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label for="editPosition">Должность:</label>
+                    <input type="text" id="editPosition" required style="width: 100%; padding: 5px;">
+                </div>
+            </form>
+        </div>
+        <div id="confirmEdit" style="display: none;">
+            <p id="confirmEditMessage"></p>
+        </div>
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeEditModal()" style="margin-right: 10px;">Отмена</button>
+            <button id="saveEditBtn" onclick="saveEdit()" style="display: none; background-color: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 4px;">Сохранить</button>
+            <button id="confirmEditBtn" onclick="confirmEdit()" style="display: none; background-color: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 4px;">Подтвердить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для удаления (таблица) -->
+<div id="deleteTableModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
+    <div style="background-color: white; margin: 5% auto; padding: 20px; border-radius: 8px; width: 800px; max-width: 90%; max-height: 80%; overflow-y: auto;">
+        <h3>Удаление сотрудников (таблица)</h3>
+        <div id="deleteTableModalContent">
+            <p>Выберите сотрудников для удаления:</p>
+            <table id="deleteTable" style="width: 100%; margin-top: 10px;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Имя</th>
+                        <th>Должность</th>
+                        <th>Удаление</th>
+                    </tr>
+                </thead>
+                <tbody id="deleteTableBody">
+                    <!-- Таблица сотрудников будет загружена здесь -->
+                </tbody>
+            </table>
+            <div style="text-align: right; margin-top: 20px;">
+                <button onclick="closeDeleteTableModal()" style="margin-right: 10px;">Отмена</button>
+                <button onclick="deleteSelectedEmployees()" style="background-color: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 4px;">Удалить выбранных</button>
+            </div>
+        </div>
+        <div id="confirmTableDelete" style="display: none;">
+            <p id="confirmTableMessage"></p>
+            <div style="text-align: right; margin-top: 20px;">
+                <button onclick="closeDeleteTableModal()" style="margin-right: 10px;">Отмена</button>
+                <button id="confirmTableDeleteBtn" style="background-color: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 4px;">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function showDeleteModal() {
+    document.getElementById('deleteModal').style.display = 'block';
+    loadEmployeesForDelete();
+}
+
+function closeDeleteModal() {
+    document.getElementById('deleteModal').style.display = 'none';
+    document.getElementById('deleteModalContent').style.display = 'block';
+    document.getElementById('confirmDelete').style.display = 'none';
+    document.getElementById('confirmDeleteBtn').style.display = 'none';
+}
+
+function loadEmployeesForDelete() {
+    fetch('/api/employees')
+        .then(response => response.json())
+        .then(employees => {
+            const employeeList = document.getElementById('employeeList');
+            employeeList.innerHTML = '';
+            
+            employees.forEach(emp => {
+                if (emp.id !== 1) { // Исключаем DEV с id 1
+                    const div = document.createElement('div');
+                    div.style.cssText = 'padding: 8px; border-bottom: 1px solid #eee; cursor: pointer;';
+                    div.onmouseover = function() { this.style.backgroundColor = '#f0f0f0'; };
+                    div.onmouseout = function() { this.style.backgroundColor = ''; };
+                    div.onclick = function() { selectEmployeeForDelete(emp); };
+                    div.textContent = `${emp.id} - ${emp.firstName} - ${emp.position}`;
+                    employeeList.appendChild(div);
+                }
+            });
+        })
+        .catch(error => {
+            console.error('Ошибка загрузки сотрудников:', error);
+            document.getElementById('employeeList').innerHTML = '<p style="color: red;">Ошибка загрузки данных</p>';
+        });
+}
+
+function selectEmployeeForDelete(employee) {
+    document.getElementById('deleteModalContent').style.display = 'none';
+    document.getElementById('confirmDelete').style.display = 'block';
+    document.getElementById('confirmDeleteBtn').style.display = 'inline-block';
+    document.getElementById('confirmMessage').textContent = `Сотрудник (${employee.id}-${employee.position}) будет удалён!`;
+    document.getElementById('confirmDeleteBtn').onclick = function() { confirmDelete(employee.id); };
+}
+
+function confirmDelete(employeeId) {
+    fetch(`/api/employees/${employeeId}`, {
+        method: 'DELETE'
+    })
+    .then(response => {
+        if (response.ok) {
+            closeDeleteModal();
+            // Перезагружаем страницу для обновления таблицы
+            window.location.reload();
+        } else {
+            alert('Ошибка при удалении сотрудника');
+        }
+    })
+    .catch(error => {
+        console.error('Ошибка удаления:', error);
+        alert('Ошибка при удалении сотрудника');
+    });
+}
+
+// Функции для табличного режима удаления
+function showDeleteTableModal() {
+    document.getElementById('deleteTableModal').style.display = 'block';
+    loadEmployeesForDeleteTable();
+}
+
+function closeDeleteTableModal() {
+    document.getElementById('deleteTableModal').style.display = 'none';
+    document.getElementById('deleteTableModalContent').style.display = 'block';
+    document.getElementById('confirmTableDelete').style.display = 'none';
+}
+
+function loadEmployeesForDeleteTable() {
+    fetch('/api/employees')
+        .then(response => response.json())
+        .then(employees => {
+            const tableBody = document.getElementById('deleteTableBody');
+            tableBody.innerHTML = '';
+            
+            employees.forEach(emp => {
+                if (emp.id !== 1) { // Исключаем DEV с id 1
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${emp.id}</td>
+                        <td>${emp.firstName}</td>
+                        <td>${emp.position}</td>
+                        <td><input type="checkbox" name="deleteEmployee" value="${emp.id}"></td>
+                    `;
+                    tableBody.appendChild(row);
+                }
+            });
+        })
+        .catch(error => {
+            console.error('Ошибка загрузки сотрудников:', error);
+            document.getElementById('deleteTableBody').innerHTML = '<tr><td colspan="4" style="color: red;">Ошибка загрузки данных</td></tr>';
+        });
+}
+
+function deleteSelectedEmployees() {
+    const checkboxes = document.querySelectorAll('input[name="deleteEmployee"]:checked');
+    if (checkboxes.length === 0) {
+        alert('Выберите хотя бы одного сотрудника для удаления');
+        return;
+    }
+    
+    const selectedIds = Array.from(checkboxes).map(cb => cb.value);
+    const selectedNames = Array.from(checkboxes).map(cb => {
+        const row = cb.closest('tr');
+        const name = row.cells[1].textContent;
+        const position = row.cells[2].textContent;
+        return `${name} (${position})`;
+    });
+    
+    document.getElementById('deleteTableModalContent').style.display = 'none';
+    document.getElementById('confirmTableDelete').style.display = 'block';
+    document.getElementById('confirmTableMessage').textContent = `Следующие сотрудники будут удалены: ${selectedNames.join(', ')}`;
+    
+    document.getElementById('confirmTableDeleteBtn').onclick = function() {
+        // Удаляем сотрудников последовательно
+        const deletePromises = selectedIds.map(id => 
+            fetch(`/api/employees/${id}`, { method: 'DELETE' })
+        );
+        
+        Promise.all(deletePromises)
+            .then(responses => {
+                const allOk = responses.every(response => response.ok);
+                if (allOk) {
+                    closeDeleteTableModal();
+                    window.location.reload();
+                } else {
+                    alert('Ошибка при удалении некоторых сотрудников');
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка удаления:', error);
+                alert('Ошибка при удалении сотрудников');
+            });
+    };
+}
+
+// Функции для редактирования сотрудников
+function showEditModal() {
+    document.getElementById('editModal').style.display = 'block';
+    loadEmployeesForEdit();
+}
+
+function closeEditModal() {
+    document.getElementById('editModal').style.display = 'none';
+    document.getElementById('editModalContent').style.display = 'block';
+    document.getElementById('editForm').style.display = 'none';
+    document.getElementById('confirmEdit').style.display = 'none';
+    document.getElementById('saveEditBtn').style.display = 'none';
+    document.getElementById('confirmEditBtn').style.display = 'none';
+}
+
+function loadEmployeesForEdit() {
+    fetch('/api/employees')
+        .then(response => response.json())
+        .then(employees => {
+            const employeeList = document.getElementById('editEmployeeList');
+            employeeList.innerHTML = '';
+            
+            employees.forEach(emp => {
+                const div = document.createElement('div');
+                div.style.cssText = 'padding: 8px; border-bottom: 1px solid #eee; cursor: pointer;';
+                div.onmouseover = function() { this.style.backgroundColor = '#f0f0f0'; };
+                div.onmouseout = function() { this.style.backgroundColor = ''; };
+                div.onclick = function() { selectEmployeeForEdit(emp); };
+                div.textContent = `${emp.id} - ${emp.firstName} - ${emp.position}`;
+                employeeList.appendChild(div);
+            });
+        })
+        .catch(error => {
+            console.error('Ошибка загрузки сотрудников:', error);
+            document.getElementById('editEmployeeList').innerHTML = '<p style="color: red;">Ошибка загрузки данных</p>';
+        });
+}
+
+function selectEmployeeForEdit(employee) {
+    // Заполняем форму данными сотрудника
+    document.getElementById('editEmployeeId').value = employee.id;
+    document.getElementById('editFirstName').value = employee.firstName;
+    document.getElementById('editLastName').value = employee.lastName;
+    document.getElementById('editEmail').value = employee.email;
+    document.getElementById('editDateOfBirth').value = employee.dateOfBirth;
+    document.getElementById('editHireDate').value = employee.hireDate;
+    document.getElementById('editPosition').value = employee.position;
+    
+    // Показываем форму редактирования
+    document.getElementById('editModalContent').style.display = 'none';
+    document.getElementById('editForm').style.display = 'block';
+    document.getElementById('saveEditBtn').style.display = 'inline-block';
+}
+
+function saveEdit() {
+    const form = document.getElementById('employeeEditForm');
+    if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+    }
+    
+    const employeeId = document.getElementById('editEmployeeId').value;
+    const employeeData = {
+        firstName: document.getElementById('editFirstName').value,
+        lastName: document.getElementById('editLastName').value,
+        email: document.getElementById('editEmail').value,
+        dateOfBirth: document.getElementById('editDateOfBirth').value,
+        hireDate: document.getElementById('editHireDate').value,
+        position: document.getElementById('editPosition').value
+    };
+    
+    // Показываем подтверждение
+    document.getElementById('editForm').style.display = 'none';
+    document.getElementById('confirmEdit').style.display = 'block';
+    document.getElementById('confirmEditBtn').style.display = 'inline-block';
+    document.getElementById('saveEditBtn').style.display = 'none';
+    
+    const confirmMessage = `Сотрудник ${employeeData.firstName} (${employeeData.position}) будет изменён!`;
+    document.getElementById('confirmEditMessage').textContent = confirmMessage;
+    
+    // Сохраняем данные для отправки после подтверждения
+    window.pendingEditData = { id: employeeId, data: employeeData };
+}
+
+function confirmEdit() {
+    const editData = window.pendingEditData;
+    if (!editData) return;
+    
+    fetch(`/api/employees/${editData.id}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(editData.data)
+    })
+    .then(response => {
+        if (response.ok) {
+            closeEditModal();
+            window.location.reload();
+        } else {
+            alert('Ошибка при изменении сотрудника');
+        }
+    })
+    .catch(error => {
+        console.error('Ошибка изменения:', error);
+        alert('Ошибка при изменении сотрудника');
+    });
+}
+</script>
+
+</body>
+</html>
+
+
+
+
